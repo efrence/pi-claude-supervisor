@@ -1,0 +1,66 @@
+{
+  "name": "@efrence/pi-claude-supervisor",
+  "version": "0.1.0",
+  "description": "Supervise Claude Code workers from Pi — spawn, steer, approve and trace independent ACP coding agents from a live TUI roster",
+  "keywords": [
+    "acp",
+    "agents",
+    "claude-code",
+    "pi-extension",
+    "pi-package"
+  ],
+  "license": "MIT",
+  "author": "Efren Carbajal",
+  "files": [
+    "dist",
+    "src",
+    "skills",
+    "vendor"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test",
+    "check": "vp check",
+    "prepack": "../../scripts/sync-vendor.sh"
+  },
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.113.0",
+    "@agentclientprotocol/sdk": "2.12.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "catalog:",
+    "@types/node": "catalog:",
+    "typebox": "1.4.7",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  }
+}

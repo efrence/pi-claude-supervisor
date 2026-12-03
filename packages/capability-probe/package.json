@@ -1,0 +1,31 @@
+{
+  "name": "@pi-claude-supervisor/capability-probe",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "pi-claude-capability-probe": "./src/cli.ts"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test",
+    "check": "vp check",
+    "probe": "vp dlx tsx src/cli.ts --live --store-dir ../../.pi-supervisor --out-dir ../../.pi-supervisor/probe",
+    "probe:mock": "vp dlx tsx src/cli.ts --simulate --store-dir ../../.pi-supervisor --out-dir ../../.pi-supervisor/probe",
+    "probe:initialize": "vp dlx tsx src/cli.ts --live --scenario initialize --store-dir ../../.pi-supervisor --out-dir ../../.pi-supervisor/probe"
+  },
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.113.0",
+    "@agentclientprotocol/sdk": "catalog:",
+    "@pi-claude-supervisor/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

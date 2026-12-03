@@ -1,0 +1,28 @@
+{
+  "name": "pi-claude-supervisor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "vp check",
+    "test": "vp run -r test",
+    "build": "vp run -r build && ./scripts/sync-vendor.sh",
+    "ready": "vp check && vp run -r test && vp run -r build && ./scripts/sync-vendor.sh",
+    "probe": "pnpm --filter @pi-claude-supervisor/capability-probe probe",
+    "probe:mock": "pnpm --filter @pi-claude-supervisor/capability-probe probe:mock",
+    "probe:initialize": "pnpm --filter @pi-claude-supervisor/capability-probe probe:initialize"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "10.22.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

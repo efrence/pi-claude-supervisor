@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.log
+.DS_Store
+.pi-supervisor/
+tmp/
+vendor/
+.env
+.env.local
+.env*.local
+__pycache__/
+.venv/
