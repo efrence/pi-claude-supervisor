@@ -1,34 +1,91 @@
 # pi-claude-supervisor
 
-**Supervise independent Claude Code workers from inside Pi.** Pi remains the primary agent; each worker runs in a separate `claude-agent-acp` process and speaks ACP. Workers can edit isolated git worktrees, ask for permission, receive steering, and report compact operational events without flooding the supervisor context.
+**Run a fleet of independent Claude Code workers from inside [Pi](https://github.com/earendil-works/pi).** `@efrence/pi-claude-supervisor` turns your Pi session into a supervisor that delegates implementation work to Claude Code workers (`claude-agent-acp`) over the Agent Client Protocol — then watches them live, answers their permission requests, steers them mid-flight, and wakes itself up the moment any of them needs attention.
 
-This is a fresh implementation of `pi-claude-supervisor-design.md`, using `pi-agy-fusion` only as a conceptual reference.
+You keep talking to Pi. The workers do the long-running work in isolated processes and workspaces. Nothing they do ever floods your supervisor's context — you see exactly what you ask for, when you ask for it.
 
-## Status
+## What you get
 
-Implemented and locally verified with unit/integration tests and an in-process ACP simulator:
+- **Delegate in natural language** — tell Pi what you want built; it spawns workers with self-contained prompts and the right workspace, mode, and model passthrough for each job.
+- **A live mission-control TUI** — a persistent roster under your editor, plus an interactive viewer per worker: activity stream, steering composer, cancellation, and one-key permission answers.
+- **Real permission control** — workers ask before they act. Approve or decline from the viewer (`p`), or let the supervisor handle it; switch a worker's permission mode mid-flight over the ACP control plane.
+- **Event-driven supervision** — the supervisor is woken by infrastructure, not polling: terminal events and permission requests wake it immediately, meaningful progress wakes it throttled, and a heartbeat covers silence. It never sleep-waits on your workers.
+- **Crash-resistant operations** — every event lands in a local JSONL journal before anything else. Restart Pi and unknown live execution is conservatively reconciled instead of cluttering your roster.
+- **Optional Langfuse tracing** — OTLP export with bounded queues, backoff, disk checkpoints, and redaction. Strictly telemetry: never in the control path.
 
-- worker spawn/queue/status/result/activity/steer/cancel/respond;
-- per-worker ACP process lifecycle and process-group shutdown;
-- permission and elicitation arbitration;
-- git worktree isolation;
-- append-only journal with replay, snapshot recovery, and bounded ACP updates;
-- restart reconciliation to `disconnected`;
-- Pi roster/viewer UI and worker tools;
-- optional Langfuse OTLP export;
-- capability probe CLI.
+## Live UI inside Pi
 
-**Live Claude behavior is not yet assumed proven.** Run the Phase 0 capability probe before relying on steering semantics, mode transport, nested subagent behavior, resume, terminal support, or usage accounting.
+| Command                     | What it does                             |
+| --------------------------- | ---------------------------------------- |
+| `/claude-workers`           | interactive overlay with the live roster |
+| `/claude-worker <workerId>` | opens a worker's activity viewer         |
+| `/workers`                  | short alias for `/claude-workers`        |
+| `/worker <workerId>`        | short alias for `/claude-worker`         |
+
+`/agy-workers` and `/agy-worker` remain as deprecated compatibility aliases.
+
+A persistent widget under the editor summarizes the roster. In the viewer: steering composer (`s` or `Enter`), cancellation (`x` twice), permission and question actions (`p`), scroll with freeze (`j`/`k`, `g`/`G`), and close (`q`).
+
+## How it works
+
+Five ideas carry the architecture:
+
+1. **Pi is the supervisor.** The primary model lives in Pi and receives only compact notifications or details it explicitly requests.
+2. **Claude Code remains the worker runtime.** We do not reimplement its agent loop, tools, permissions, authentication, or model routing.
+3. **The local journal is the operational source of truth.** Append-only JSONL per project; Langfuse is history and telemetry, never the live control path.
+4. **Detailed activity never enters the supervisor context automatically.** `worker_activity` is explicit, paginated, and bounded.
+5. **No hidden mutation of the user environment.** Worker settings are materialized per worker; worktrees are created deterministically and never auto-deleted.
+
+The monorepo is organized with explicit domain-driven design — bounded contexts, aggregates, and layered adapters are documented in [`docs/domain-driven-design.md`](docs/domain-driven-design.md) and [`docs/architecture.md`](docs/architecture.md).
+
+Langfuse export is OTLP/HTTP (`/api/public/otel/v1/traces`), disabled by default, and outside the worker control path. Activation and operational details are in [`docs/configuration.md`](docs/configuration.md).
+
+## Basic supervisor usage
+
+You rarely call anything directly — you talk to Pi, and Pi uses these tools:
+
+| Tool                     | Purpose                                                  |
+| ------------------------ | -------------------------------------------------------- |
+| `worker_spawn`           | create or enqueue a worker and return `workerId` quickly |
+| `worker_list`            | compact roster without transcripts                       |
+| `worker_status`          | state, capabilities, and open requests                   |
+| `worker_result`          | final result, or state if still active                   |
+| `worker_activity`        | bounded local events; enters context only when requested |
+| `worker_steer`           | send an additional instruction to the ACP session        |
+| `worker_cancel`          | cancel the current turn                                  |
+| `worker_respond`         | answer an open permission or elicitation                 |
+| `worker_set_mode`        | switch a live worker's permission mode (control plane)   |
+| `worker_trace`           | bounded summary of the worker Langfuse trace             |
+| `langfuse_export_status` | exporter health: queue, drops, failures, checkpoints     |
+
+A bundled Pi skill (`supervise-claude-worker`) teaches the supervisor the operational discipline out of the box: self-contained prompts, model pass-through, no sleep-polling, steering semantics, and when to use each tool.
 
 ## Requirements
 
-- Pi 1.7.x
-- Node.js >= 22.19
-- pnpm 10.x for development
-- git for worktree workspaces
-- Claude authentication available to `claude-agent-acp`
+- Pi 1.7.x with a configured provider for the supervisor model
+- Claude Code authentication available to `claude-agent-acp`
+- git (for isolated worktree workspaces)
 
-## Development
+For development from source: Node.js `>=22.19.0` and pnpm 10.x.
+
+## Load the extension in Pi
+
+```bash
+pi install npm:@efrence/pi-claude-supervisor    # from npm — all projects
+```
+
+From a source checkout instead:
+
+```bash
+pi install ./packages/pi-extension -l    # project-local (this repo, requires trust approval)
+pi install ./packages/pi-extension       # global (all projects)
+```
+
+The repo `.pi/settings.json` is already wired — open Pi inside the repo, approve trust, and the extension loads on its own. Use `/reload` after code edits. Quick check inside Pi: `> what worker_* tools do you have available?`
+
+Pi also needs its own provider configured for the supervisor model, independent of worker auth — see [`docs/configuration.md`](docs/configuration.md) for endpoint examples.
+
+For local development:
 
 ```bash
 pnpm install
@@ -36,48 +93,62 @@ pnpm ready          # check + tests + build + vendor sync
 pnpm probe:mock     # safe simulated probe; no credentials or model quota
 ```
 
-The repository-local Pi config is `.pi/settings.json`. Open Pi in this repository, approve the local package trust prompt, then use `/reload` after edits. The extension entrypoint is TypeScript source (`packages/pi-extension/src/index.ts`); it imports `vendor/core.mjs`, generated by `pnpm build`.
+## Authentication and endpoints
 
-Inside Pi:
+Workers authenticate through official Claude/Anthropic mechanisms — nothing custom:
 
-- `/workers` — interactive roster overlay
-- `/worker <workerId>` — live worker viewer
-- `/claude-workers`, `/claude-worker` — explicit aliases
-- `/agy-workers`, `/agy-worker` — deprecated compatibility aliases
+- Claude Code's existing authenticated configuration;
+- `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`;
+- supported Bedrock/Vertex environment configuration;
+- or an Anthropic-compatible endpoint through `ANTHROPIC_BASE_URL`, including CLIProxyAPI.
 
-Viewer keys: `j/k` scroll, `g/G` top/bottom, `s` or `Enter` steer, `p` respond to a pending request, `x` twice cancel, `q` close.
-
-## Credentials
-
-Never put tokens in prompts, tool arguments, settings, git, or logs. The extension reads dotenv-style files:
-
-1. `~/.pi-supervisor/env`
-2. `<project>/.pi-supervisor/env`
-3. shell environment (highest precedence)
-
-Values are passed only to worker child processes. The journal records key names and credential kinds, never values.
-
-## Model identifiers
-
-`worker_spawn.model` is passed through opaquely to Claude Code. With CLIProxyAPI, Pi and Claude should use the same public CLIProxy model/alias; CLIProxyAPI owns protocol conversion and upstream routing. There is no Antigravity-style harness-specific model alias layer.
-
-## Live capability probe
-
-The mock probe is safe. Live probes use real Claude quota:
+For endpoint setups, the extension reads dotenv files so you never export keys per shell:
 
 ```bash
-pnpm probe:mock
-pnpm probe:initialize
-pnpm --filter @pi-claude-supervisor/capability-probe exec vp dlx tsx src/cli.ts --live --scenario permissions --store-dir ../../.pi-supervisor --out-dir ../../.pi-supervisor/probe
+# ~/.pi-supervisor/env  (chmod 600, never commit)
+ANTHROPIC_API_KEY=<your-api-key>
+ANTHROPIC_BASE_URL=<your-anthropic-compatible-endpoint>
 ```
 
-Reports are written to `.pi-supervisor/probe/` with secret-shaped values redacted. Treat `unknown` as unverified, not as support or failure.
+`<project>/.pi-supervisor/env` overrides per project; shell exports win over files; values are never journaled. Never put tokens in prompts, tool arguments, worker settings, git, or logs. The extension passes values only to worker child processes.
 
-## Layout
+The adapter is exact-pinned to `@agentclientprotocol/claude-agent-acp` `0.113.0`, and the runtime pins `CLAUDE_AGENT_ACP_PROTOCOL=v1` because steering currently depends on the v1 adapter path. Details in [`docs/configuration.md`](docs/configuration.md) and [`docs/security.md`](docs/security.md).
 
-- `packages/core` — DDD core: worker domain, application service, runtime port, ACP/persistence/workspace/Langfuse infrastructure
-- `packages/pi-extension` — Pi supervisor interface: composition root, tools, commands, notifications, roster/viewer, skill
-- `packages/capability-probe` — validation context: domain report types, scenario use cases, ACP/report infrastructure
-- `docs/` — operational and validation documentation
+## Worker models: pass-through ids
 
-See `docs/domain-driven-design.md`, `docs/architecture.md`, `docs/configuration.md`, `docs/validation.md`, `docs/capability-matrix.md`, and `docs/security.md`.
+`worker_spawn.model` is an opaque identifier passed through to Claude Code. It is not a supervisor-owned catalog and there is no Antigravity-style fixed harness label or `upstreamModel` translation layer.
+
+When Claude Code points at CLIProxyAPI's Anthropic-compatible surface, use the public model/alias exposed by CLIProxyAPI — the same identifier language visible to Pi. CLIProxyAPI owns protocol conversion and upstream routing. Omit `model` unless you intentionally want to override the session default.
+
+Behavior for unknown or aliased model names depends on Claude Code and the configured endpoint. Validate your exact CLIProxyAPI alias with the live capability probe before relying on it.
+
+## Known limitations
+
+Verified locally:
+
+- unit/integration coverage for lifecycle, permissions, cancellation, steering, modes, journal replay, worktrees, runtime redaction, notification dedupe, roster filtering, and content rendering;
+- a manual Pi smoke session validated the basic spawn/roster/notification flow;
+- an unauthenticated initialize probe reached the real adapter and observed ACP protocol `1`, `loadSession`, config options `[model,effort,fast,ultracode,mode]`, and modes `[default,acceptEdits,plan,auto]`.
+
+Still requiring live evidence before relying on it (see [`docs/capability-matrix.md`](docs/capability-matrix.md) and [`docs/validation.md`](docs/validation.md)):
+
+- whether steering interrupts or queues behind generation in progress;
+- cancellation reliably terminating nested shell subprocesses in real sessions;
+- cross-process resume context continuity;
+- nested subagent behavior, terminal support, and usage/cost accuracy;
+- CLIProxyAPI model pass-through with your concrete aliases and upstreams.
+
+## Documentation
+
+| Document                                                       | Topic                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------- |
+| [`docs/configuration.md`](docs/configuration.md)               | supported configuration, credentials, and endpoint examples   |
+| [`docs/architecture.md`](docs/architecture.md)                 | overall architecture and control/data flow                    |
+| [`docs/domain-driven-design.md`](docs/domain-driven-design.md) | bounded contexts, aggregates, layers, and ubiquitous language |
+| [`docs/security.md`](docs/security.md)                         | secrets, redaction, permissions, workspaces, and risks        |
+| [`docs/capability-matrix.md`](docs/capability-matrix.md)       | supported and unverified capabilities, with evidence          |
+| [`docs/validation.md`](docs/validation.md)                     | commands, test strategy, and probes                           |
+
+## License
+
+[MIT](LICENSE)
