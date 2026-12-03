@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -61,6 +61,9 @@ describe("WorkerStore", () => {
     const raw = await readFile(path.join(directory, "events.jsonl"), "utf8");
     expect(raw.trim().split("\n")).toHaveLength(1);
     expect(raw).toContain(worker.workerId);
+    expect((await stat(directory)).mode & 0o777).toBe(0o700);
+    expect((await stat(path.join(directory, "events.jsonl"))).mode & 0o777).toBe(0o600);
+    expect((await stat(path.join(directory, "snapshot.json"))).mode & 0o777).toBe(0o600);
   });
 
   it("bounds large acp update strings before journaling", async () => {

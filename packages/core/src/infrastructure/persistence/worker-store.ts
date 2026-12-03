@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { capJsonValue, errorInfo, isoNow, jsonClone, newId } from "../../shared/json.js";
@@ -76,7 +76,10 @@ export class WorkerStore {
 
   async init(): Promise<WorkerStoreLoadReport> {
     return this.enqueue(async () => {
-      await mkdir(this.directory, { recursive: true });
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await chmod(this.directory, 0o700).catch(() => {});
+      await chmod(this.eventsPath, 0o600).catch(() => {});
+      await chmod(this.snapshotPath, 0o600).catch(() => {});
       this.workers.clear();
       this.events.clear();
       this.lastSnapshotError = undefined;
@@ -331,7 +334,10 @@ export class WorkerStore {
       type,
       data: jsonClone(data),
     };
-    await appendFile(this.eventsPath, `${JSON.stringify(event)}\n`, "utf8");
+    await appendFile(this.eventsPath, `${JSON.stringify(event)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     this.rememberEvent(event);
     this.applyEvent(event);
     for (const listener of this.listeners) listener(jsonClone(event));
@@ -546,8 +552,12 @@ export class WorkerStore {
       workers: [...this.workers.values()].map((worker) => jsonClone(worker)),
     };
     const temporary = `${this.snapshotPath}.tmp`;
-    await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
+    await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     await rename(temporary, this.snapshotPath);
+    await chmod(this.snapshotPath, 0o600).catch(() => {});
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {

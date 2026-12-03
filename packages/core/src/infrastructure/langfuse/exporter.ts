@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WorkerEvent, WorkerEventType } from "../../domain/worker/types.js";
 import { errorInfo, isoNow } from "../../shared/json.js";
@@ -105,7 +105,10 @@ export class LangfuseExporter {
     this.config = { ...defaultLangfuseExporterConfig, ...options.config };
     this.fetchImpl = options.fetchImpl ?? (fetch as unknown as FetchLike);
     const dir = options.stateDir ?? this.store.directory;
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+      chmodSync(dir, 0o700);
+    } catch {}
     this.checkpointPath = join(dir, "langfuse-checkpoints.json");
     if (existsSync(this.checkpointPath)) {
       try {
@@ -478,8 +481,11 @@ export class LangfuseExporter {
   private writeCheckpoints(): void {
     try {
       const temporary = `${this.checkpointPath}.tmp`;
-      writeFileSync(temporary, `${JSON.stringify({ checkpoints: this.checkpoints }, null, 2)}\n`);
+      writeFileSync(temporary, `${JSON.stringify({ checkpoints: this.checkpoints }, null, 2)}\n`, {
+        mode: 0o600,
+      });
       renameSync(temporary, this.checkpointPath);
+      chmodSync(this.checkpointPath, 0o600);
     } catch (error) {
       this.lastError = `checkpoint write: ${errorInfo(error).message}`;
     }

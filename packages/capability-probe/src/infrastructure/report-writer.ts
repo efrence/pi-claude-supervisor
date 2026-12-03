@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ProbeReport } from "../domain/types.js";
 
@@ -22,12 +22,18 @@ export function redact(value: unknown): unknown {
 }
 
 export function writeReport(report: ProbeReport, outDir: string): string {
-  mkdirSync(outDir, { recursive: true });
+  mkdirSync(outDir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(outDir, 0o700);
+  } catch {}
   const file = path.join(
     outDir,
     `probe-${report.mode}-${report.startedAt.replaceAll(":", "-")}.json`,
   );
-  writeFileSync(file, `${JSON.stringify(redact(report), null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify(redact(report), null, 2)}\n`, { mode: 0o600 });
+  try {
+    chmodSync(file, 0o600);
+  } catch {}
   return file;
 }
 

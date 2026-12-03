@@ -56,21 +56,21 @@ describe("ClaudeCodeRuntime", () => {
         settings: { permissions: { defaultMode: "default" } },
         disallowedTools: ["Agent"],
         maxTurns: 4,
-        env: { ANTHROPIC_API_KEY: "sk-ant-secret" },
+        env: { ANTHROPIC_API_KEY: "test-anthropic-key" },
       },
-      env: { ANTHROPIC_API_KEY: "sk-ant-secret" },
+      env: { ANTHROPIC_API_KEY: "test-anthropic-key" },
     });
     expect(prepared.env.CLAUDE_AGENT_ACP_PROTOCOL).toBe("v1");
     expect(prepared.env.CLAUDE_CONFIG_DIR).toBe(prepared.metadata.configDir);
-    expect(prepared.env.ANTHROPIC_API_KEY).toBe("sk-ant-secret");
-    expect(JSON.stringify(prepared.metadata)).not.toContain("sk-ant-secret");
+    expect(prepared.env.ANTHROPIC_API_KEY).toBe("test-anthropic-key");
+    expect(JSON.stringify(prepared.metadata)).not.toContain("test-anthropic-key");
     expect(prepared.metadata.credentialKinds).toContain("api_key");
     expect(prepared.metadata.disallowedTools).toEqual(["Agent"]);
     expect(prepared.metadata.maxTurns).toBe(4);
     const settings = await readFile(prepared.metadata.settingsPath!, "utf8");
     expect(settings).toContain("defaultMode");
     expect(((await stat(prepared.metadata.settingsPath!)).mode & 0o777).toString(8)).toBe("600");
-    expect(JSON.stringify(prepared.sessionMeta)).not.toContain("sk-ant-secret");
+    expect(JSON.stringify(prepared.sessionMeta)).not.toContain("test-anthropic-key");
   });
 
   it("rejects secret-looking settings keys", () => {
